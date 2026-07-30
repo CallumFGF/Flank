@@ -219,12 +219,13 @@ function computeClash(pSpread, bSpread) {
   if (pHas && bHas) {
     const pIsPair = isPair(pSpread), bIsPair = isPair(bSpread);
     if (pIsPair && !bIsPair) {
+      // Pierce counts on the edges too - landing exactly on either boundary card's rank still hits.
       const [lo, hi] = spreadRange(bSpread); const v = pSpread[0].rank;
-      if (lo < v && v < hi) { pWin = true; bCaughtN = 2; bFull = true; clash.pierce = true; clash.type = 'pierce_hit_p'; }
+      if (lo <= v && v <= hi) { pWin = true; bCaughtN = 2; bFull = true; clash.pierce = true; clash.type = 'pierce_hit_p'; }
       else { pFull = true; pCaughtN = 2; bWin = true; clash.pierce = true; clash.type = 'pierce_miss_p'; }
     } else if (bIsPair && !pIsPair) {
       const [lo, hi] = spreadRange(pSpread); const v = bSpread[0].rank;
-      if (lo < v && v < hi) { bWin = true; pCaughtN = 2; pFull = true; clash.pierce = true; clash.type = 'pierce_hit_b'; }
+      if (lo <= v && v <= hi) { bWin = true; pCaughtN = 2; pFull = true; clash.pierce = true; clash.type = 'pierce_hit_b'; }
       else { bFull = true; bCaughtN = 2; pWin = true; clash.pierce = true; clash.type = 'pierce_miss_b'; }
     } else if (pIsPair && bIsPair) {
       clash.type = 'no_flank';

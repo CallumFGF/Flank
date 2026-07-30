@@ -35,10 +35,10 @@ export default function HowToPlayScreen() {
 
       <Section title="Pierce">
         Play two cards of the same rank instead of a range. Check that rank against the
-        opponent's range: land strictly inside it and you win outright, drawing 2 while they
-        lose both cards. Land on the edge or outside, and it's reversed — you lose both cards
-        instead. It's a real gamble: a wide, careless opponent is easy to pierce, but a narrow
-        opponent is very hard to hit.
+        opponent's range: land on or inside it — including exactly on either edge card's rank —
+        and you win outright, drawing 2 while they lose both cards. Land outside it, and it's
+        reversed — you lose both cards instead. It's a real gamble: a wide, careless opponent is
+        easy to pierce, but a narrow opponent is very hard to hit.
       </Section>
 
       <Section title="Suit Bonus">
