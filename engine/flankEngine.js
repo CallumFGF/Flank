@@ -347,9 +347,12 @@ export function resolveScoreRound({ pSpread, bSpread }) {
   let pPoints = 0, bPoints = 0;
 
   if (clash.pierce) {
+    // High risk, high reward: a hit scores the piercer 2; a miss instead hands those 2 points
+    // to the other side, since the gamble failed with the pair fully exposed.
     if (clash.type === 'pierce_hit_p') pPoints = 2;
+    else if (clash.type === 'pierce_miss_p') bPoints = 2;
     else if (clash.type === 'pierce_hit_b') bPoints = 2;
-    // pierce_miss_* scores nobody - a failed gamble, not a catch.
+    else if (clash.type === 'pierce_miss_b') pPoints = 2;
   } else {
     // clash.pCaughtN counts the player's OWN cards that got caught (bad for the player); the
     // player's points come from the opposite side - how many of the bot's cards they caught.
@@ -408,9 +411,9 @@ export const OUTCOME_MESSAGES = {
 // Same keys as OUTCOME_MESSAGES, reworded for Score Attack - no drawing/losing cards, just points.
 export const SCORE_OUTCOME_MESSAGES = {
   pierce_hit_p: 'Pierce! Your pair landed inside the bot\'s range. +2 points.',
-  pierce_miss_p: 'Pierce miss — your pair missed. No points this round.',
+  pierce_miss_p: 'Pierce miss — your pair missed. +2 for the bot instead.',
   pierce_hit_b: 'The bot pierced you! Its pair landed inside your range. +2 for the bot.',
-  pierce_miss_b: 'The bot\'s pierce missed — no points for it.',
+  pierce_miss_b: 'The bot\'s pierce missed — +2 for you instead!',
   no_flank: 'No flank — no interaction. No points either side.',
   full_b_wins: 'Full flank! The bot caught both your cards. +2 for the bot.',
   full_p_wins: 'Full flank! You caught both the bot\'s cards. +2 points.',
