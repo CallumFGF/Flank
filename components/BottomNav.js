@@ -5,6 +5,7 @@ const TABS = [
   { key: 'game', label: 'Play', icon: '♠' },
   { key: 'account', label: 'Account', icon: '◍' },
   { key: 'settings', label: 'Opponent', icon: '⚙' },
+  { key: 'lab', label: 'Test Lab', icon: '▦' },
   { key: 'howto', label: 'How to Play', icon: '?' },
 ];
 

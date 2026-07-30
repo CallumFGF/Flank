@@ -4,18 +4,18 @@ import PlayingCard from '../components/PlayingCard';
 import RoundTable from '../components/RoundTable';
 import {
   makeDeck, shuffle, cardEq, isLegalPlay, resolveRound,
-  AI_ARCHETYPES, HAND_SIZE, OUTCOME_MESSAGES, rankLabel,
+  AI_ARCHETYPES, DEFAULT_RULES, OUTCOME_MESSAGES, rankLabel,
 } from '../engine/flankEngine';
 import { loadStats, saveStats, recordPlayStyle } from '../engine/storage';
 
-function newGameState(mode) {
+function newGameState(mode, rules) {
   const deck = shuffle(makeDeck());
   if (mode === 'deck') {
     return {
       mode,
-      playerHand: deck.slice(0, HAND_SIZE),
+      playerHand: deck.slice(0, rules.handSize),
       botHand: [],
-      drawDeck: deck.slice(HAND_SIZE),
+      drawDeck: deck.slice(rules.handSize),
       discardPile: [],
       selected: [],
       round: 0,
@@ -25,9 +25,9 @@ function newGameState(mode) {
   }
   return {
     mode: 'bot',
-    playerHand: deck.slice(0, HAND_SIZE),
-    botHand: deck.slice(HAND_SIZE, HAND_SIZE * 2),
-    drawDeck: deck.slice(HAND_SIZE * 2),
+    playerHand: deck.slice(0, rules.handSize),
+    botHand: deck.slice(rules.handSize, rules.handSize * 2),
+    drawDeck: deck.slice(rules.handSize * 2),
     discardPile: [],
     selected: [],
     round: 0,
@@ -36,18 +36,18 @@ function newGameState(mode) {
   };
 }
 
-export default function GameScreen({ aiKey }) {
+export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
   const [mode, setMode] = useState('bot');
-  const [state, setState] = useState(newGameState('bot'));
+  const [state, setState] = useState(newGameState('bot', rules));
   const [showHint, setShowHint] = useState(null);
   const shakeAnim = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => { setState(newGameState(mode)); }, []);
+  useEffect(() => { setState(newGameState(mode, rules)); }, [rules.handSize, rules.minWidth, rules.rangeCap]);
 
   function changeMode(nextMode) {
     if (nextMode === mode) return;
     setMode(nextMode);
-    setState(newGameState(nextMode));
+    setState(newGameState(nextMode, rules));
   }
 
   function drawOneFrom(gs) {
@@ -98,10 +98,10 @@ export default function GameScreen({ aiKey }) {
       pPlay = [gs.playerHand[0]];
     } else {
       if (state.selected.length !== 2) return;
-      const legal = isLegalPlay(state.selected[0], state.selected[1], gs.playerHand.length);
+      const legal = isLegalPlay(state.selected[0], state.selected[1], gs.playerHand.length, rules);
       if (!legal) {
         triggerShake();
-        setShowHint('That range needs to span 2-10 ranks (or be a matching pair).');
+        setShowHint(`That range needs to span ${rules.minWidth}-${rules.rangeCap} ranks (or be a matching pair).`);
         setTimeout(() => setShowHint(null), 2200);
         return;
       }
@@ -118,7 +118,7 @@ export default function GameScreen({ aiKey }) {
     } else {
       bClutch = gs.botHand.length === 1;
       const aiFn = AI_ARCHETYPES[aiKey] ? AI_ARCHETYPES[aiKey].fn : AI_ARCHETYPES.pair_hunter.fn;
-      bPlay = bClutch ? [gs.botHand[0]] : aiFn(gs.botHand);
+      bPlay = bClutch ? [gs.botHand[0]] : aiFn(gs.botHand, rules);
       bPlay.forEach(c => { const i = gs.botHand.findIndex(x => cardEq(x, c)); gs.botHand.splice(i, 1); });
       botScratch = gs.botHand;
     }
@@ -127,6 +127,7 @@ export default function GameScreen({ aiKey }) {
       pSpread: pPlay, bSpread: bPlay, pClutch, bClutch,
       playerHand: gs.playerHand, botHand: botScratch,
       drawOne: () => drawOneFrom(gs),
+      rules,
     });
     if (isDeckMode) gs.botHand = [];
     gs.discardPile.push(...result.pSpread, ...result.bSpread);
@@ -207,7 +208,8 @@ export default function GameScreen({ aiKey }) {
           <>
             <Text style={styles.sectionLabel}>Last Round</Text>
             <RoundTable
-              slots={state.lastResult.slots}
+              pSpread={state.lastResult.pSpread}
+              bSpread={state.lastResult.bSpread}
               pCaught={state.lastResult.pCaught}
               bCaught={state.lastResult.bCaught}
               animate
@@ -227,8 +229,8 @@ export default function GameScreen({ aiKey }) {
           <View style={[styles.resultBanner, styles.resultInfo]}>
             <Text style={styles.resultText}>
               {isDeckMode
-                ? 'Pick 2 cards — a range of 2-10, or a matching pair to pierce. The deck flips its own top two each round.'
-                : 'Pick 2 cards — a range of 2-10, or a matching pair to pierce.'}
+                ? `Pick 2 cards — a range of ${rules.minWidth}-${rules.rangeCap}, or a matching pair to pierce. The deck flips its own top two each round.`
+                : `Pick 2 cards — a range of ${rules.minWidth}-${rules.rangeCap}, or a matching pair to pierce.`}
             </Text>
           </View>
         )}
@@ -267,7 +269,7 @@ export default function GameScreen({ aiKey }) {
           </Text>
         </Pressable>
 
-        <Pressable style={styles.restartBtn} onPress={() => setState(newGameState(mode))}>
+        <Pressable style={styles.restartBtn} onPress={() => setState(newGameState(mode, rules))}>
           <Text style={styles.restartBtnText}>New Game</Text>
         </Pressable>
       </ScrollView>
@@ -287,7 +289,7 @@ export default function GameScreen({ aiKey }) {
                  state.gameOver === 'draw' ? 'Both hands hit zero at once.' :
                  'You ran out of cards.')}
           </Text>
-          <Pressable style={styles.overlayBtn} onPress={() => setState(newGameState(mode))}>
+          <Pressable style={styles.overlayBtn} onPress={() => setState(newGameState(mode, rules))}>
             <Text style={styles.overlayBtnText}>Play Again</Text>
           </Pressable>
         </View>

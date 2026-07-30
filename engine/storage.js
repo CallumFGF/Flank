@@ -43,6 +43,9 @@ export async function resetStats() {
 
 const DEFAULT_SETTINGS = {
   aiArchetype: 'pair_hunter',
+  handSize: 6,
+  minWidth: 2,
+  rangeCap: 10,
 };
 
 export async function loadSettings() {

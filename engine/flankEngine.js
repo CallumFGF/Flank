@@ -7,9 +7,16 @@ export const SUITS = [
   { s: 'S', sym: '♠', color: 'black' },
 ];
 export const RANK_LABEL = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+export const MAX_RANK = 13;
+
+// These three constants describe the game as originally tuned. They're also used as fallback
+// defaults for every function below that accepts a `rules` object, so existing callers that
+// don't care about rule variation keep working unchanged.
 export const HAND_SIZE = 6;
 export const MIN_WIDTH = 2;
 export const RANGE_CAP = 10;
+
+export const DEFAULT_RULES = { handSize: HAND_SIZE, minWidth: MIN_WIDTH, rangeCap: RANGE_CAP };
 
 export function rankLabel(r) { return RANK_LABEL[r] || String(r); }
 
@@ -28,31 +35,31 @@ export function shuffle(arr) {
 }
 export function cardEq(a, b) { return a.rank === b.rank && a.suit === b.suit; }
 
-export function legalPairs(hand) {
+export function legalPairs(hand, rules = DEFAULT_RULES) {
   const out = [];
   for (let i = 0; i < hand.length; i++) for (let j = i + 1; j < hand.length; j++) {
     const a = hand[i], b = hand[j];
     if (a.rank === b.rank) { out.push([a, b]); continue; }
     const w = Math.abs(a.rank - b.rank);
-    if (w >= MIN_WIDTH && w <= RANGE_CAP) out.push([a, b]);
+    if (w >= rules.minWidth && w <= rules.rangeCap) out.push([a, b]);
   }
   return out;
 }
-export function isLegalPlay(a, b, handSize) {
+export function isLegalPlay(a, b, handSize, rules = DEFAULT_RULES) {
   if (a.rank === b.rank) return true;
   const w = Math.abs(a.rank - b.rank);
-  if (w >= MIN_WIDTH && w <= RANGE_CAP) return true;
+  if (w >= rules.minWidth && w <= rules.rangeCap) return true;
   // Forced-play exception: if these are literally your only two cards, allow it anyway.
   return handSize === 2;
 }
 
 // ---------------- AI archetypes ----------------
-function widestPair(hand) {
+function widestPair(hand, rules = DEFAULT_RULES) {
   const s = hand.slice().sort((a, b) => a.rank - b.rank);
   let best = null, bestW = -1;
   for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
     const w = s[j].rank - s[i].rank;
-    if (w < MIN_WIDTH || w > RANGE_CAP) continue;
+    if (w < rules.minWidth || w > rules.rangeCap) continue;
     if (w > bestW) { bestW = w; best = [s[i], s[j]]; }
   }
   if (best) return best;
@@ -60,44 +67,44 @@ function widestPair(hand) {
   let fb = [s[0], s[1]], fbW = -1;
   for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
     const w = s[j].rank - s[i].rank;
-    if (w <= RANGE_CAP && w > fbW) { fbW = w; fb = [s[i], s[j]]; }
+    if (w <= rules.rangeCap && w > fbW) { fbW = w; fb = [s[i], s[j]]; }
   }
   return fb;
 }
-function narrowestPair(hand) {
+function narrowestPair(hand, rules = DEFAULT_RULES) {
   const s = hand.slice().sort((a, b) => a.rank - b.rank);
   let best = null, bestW = 999;
   for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
     const w = s[j].rank - s[i].rank;
-    if (w >= MIN_WIDTH && w < bestW) { bestW = w; best = [s[i], s[j]]; }
+    if (w >= rules.minWidth && w < bestW) { bestW = w; best = [s[i], s[j]]; }
   }
   return best || [s[0], s[1]];
 }
-function anchoredHigh(hand) {
+function anchoredHigh(hand, rules = DEFAULT_RULES) {
   const s = hand.slice().sort((a, b) => a.rank - b.rank);
   const top = s[s.length - 1];
   for (const c of s) {
     const w = top.rank - c.rank;
-    if (w >= MIN_WIDTH && w <= RANGE_CAP) return [c, top];
+    if (w >= rules.minWidth && w <= rules.rangeCap) return [c, top];
   }
-  return widestPair(hand);
+  return widestPair(hand, rules);
 }
-function anchoredLow(hand) {
+function anchoredLow(hand, rules = DEFAULT_RULES) {
   const s = hand.slice().sort((a, b) => a.rank - b.rank);
   const bottom = s[0];
   for (let i = s.length - 1; i >= 0; i--) {
     const w = s[i].rank - bottom.rank;
-    if (w >= MIN_WIDTH && w <= RANGE_CAP) return [bottom, s[i]];
+    if (w >= rules.minWidth && w <= rules.rangeCap) return [bottom, s[i]];
   }
-  return widestPair(hand);
+  return widestPair(hand, rules);
 }
-function pairHunter(hand) {
+function pairHunter(hand, rules = DEFAULT_RULES) {
   const byRank = {};
   for (const c of hand) (byRank[c.rank] = byRank[c.rank] || []).push(c);
   for (const r in byRank) if (byRank[r].length >= 2) return [byRank[r][0], byRank[r][1]];
-  return widestPair(hand);
+  return widestPair(hand, rules);
 }
-function suitStacker(hand) {
+function suitStacker(hand, rules = DEFAULT_RULES) {
   const bySuit = {};
   for (const c of hand) (bySuit[c.suit] = bySuit[c.suit] || []).push(c);
   let best = null, bestW = -1;
@@ -105,19 +112,19 @@ function suitStacker(hand) {
     const cs = bySuit[suit].sort((a, b) => a.rank - b.rank);
     for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
       const w = cs[j].rank - cs[i].rank;
-      if (w < MIN_WIDTH || w > RANGE_CAP) continue;
+      if (w < rules.minWidth || w > rules.rangeCap) continue;
       if (w > bestW) { bestW = w; best = [cs[i], cs[j]]; }
     }
   }
-  return best || widestPair(hand);
+  return best || widestPair(hand, rules);
 }
-function randomPair(hand) {
-  const legal = legalPairs(hand);
-  if (legal.length === 0) return widestPair(hand);
+function randomPair(hand, rules = DEFAULT_RULES) {
+  const legal = legalPairs(hand, rules);
+  if (legal.length === 0) return widestPair(hand, rules);
   return legal[Math.floor(Math.random() * legal.length)];
 }
-function balanced(hand) {
-  return Math.random() < 0.5 ? widestPair(hand) : narrowestPair(hand);
+function balanced(hand, rules = DEFAULT_RULES) {
+  return Math.random() < 0.5 ? widestPair(hand, rules) : narrowestPair(hand, rules);
 }
 
 export const AI_ARCHETYPES = {
@@ -197,11 +204,11 @@ export function assignSlots(pSpread, bSpread) {
 // ---------------- Round resolution ----------------
 // Returns a result object describing what happened, and mutates the two hand arrays / piles
 // passed in via the provided draw/discard callbacks.
-export function resolveRound({ pSpread, bSpread, pClutch, bClutch, playerHand, botHand, drawOne }) {
+export function resolveRound({ pSpread, bSpread, pClutch, bClutch, playerHand, botHand, drawOne, rules = DEFAULT_RULES }) {
   function giveDraws(hand, n) {
     let drawn = 0;
     for (let i = 0; i < n; i++) {
-      if (hand.length >= HAND_SIZE) break;
+      if (hand.length >= rules.handSize) break;
       const c = drawOne();
       if (!c) break;
       hand.push(c);
@@ -325,3 +332,77 @@ export const OUTCOME_MESSAGES = {
   partial_p_wins: 'You caught one of the bot\'s cards!',
   clutch_no_interaction: 'Round resolved.',
 };
+
+// ---------------- Headless AI vs AI simulation (for the Test Lab balance matrix) ----------------
+export function dealGame(rules = DEFAULT_RULES) {
+  const deck = shuffle(makeDeck());
+  return {
+    handA: deck.slice(0, rules.handSize),
+    handB: deck.slice(rules.handSize, rules.handSize * 2),
+    drawDeck: deck.slice(rules.handSize * 2),
+    discardPile: [],
+  };
+}
+
+// Plays out one full headless game between two AI archetypes. No human, no UI - just used to
+// gather win-rate/game-length stats for the balance matrix. `maxRounds` is a safety valve so a
+// pathological rule combination (e.g. a rangeCap that makes almost nothing legal) can't hang.
+export function simulateGame(aiKeyA, aiKeyB, rules = DEFAULT_RULES, maxRounds = 400) {
+  const gs = dealGame(rules);
+  const fnA = (AI_ARCHETYPES[aiKeyA] || AI_ARCHETYPES.pair_hunter).fn;
+  const fnB = (AI_ARCHETYPES[aiKeyB] || AI_ARCHETYPES.pair_hunter).fn;
+
+  function drawOne() {
+    if (gs.drawDeck.length === 0) {
+      if (gs.discardPile.length === 0) return null;
+      gs.drawDeck = shuffle(gs.discardPile);
+      gs.discardPile = [];
+    }
+    return gs.drawDeck.length ? gs.drawDeck.pop() : null;
+  }
+
+  let rounds = 0;
+  while (rounds < maxRounds && gs.handA.length > 0 && gs.handB.length > 0) {
+    rounds++;
+    const aClutch = gs.handA.length === 1;
+    const bClutch = gs.handB.length === 1;
+    const aPlay = aClutch ? [gs.handA[0]] : fnA(gs.handA, rules);
+    const bPlay = bClutch ? [gs.handB[0]] : fnB(gs.handB, rules);
+    aPlay.forEach(c => { const i = gs.handA.findIndex(x => cardEq(x, c)); gs.handA.splice(i, 1); });
+    bPlay.forEach(c => { const i = gs.handB.findIndex(x => cardEq(x, c)); gs.handB.splice(i, 1); });
+
+    const result = resolveRound({
+      pSpread: aPlay, bSpread: bPlay, pClutch: aClutch, bClutch,
+      playerHand: gs.handA, botHand: gs.handB, drawOne, rules,
+    });
+    gs.discardPile.push(...result.pSpread, ...result.bSpread);
+  }
+
+  let winner;
+  if (gs.handA.length === 0 && gs.handB.length === 0) winner = 'draw';
+  else if (gs.handA.length === 0) winner = 'b';
+  else if (gs.handB.length === 0) winner = 'a';
+  else winner = 'timeout';
+  return { winner, rounds };
+}
+
+// Runs `games` simulated matches of aiKeyA vs aiKeyB and aggregates the results.
+export function simulateMatchup(aiKeyA, aiKeyB, games, rules = DEFAULT_RULES) {
+  let aWins = 0, bWins = 0, draws = 0, timeouts = 0, totalRounds = 0;
+  for (let i = 0; i < games; i++) {
+    const { winner, rounds } = simulateGame(aiKeyA, aiKeyB, rules);
+    totalRounds += rounds;
+    if (winner === 'a') aWins++;
+    else if (winner === 'b') bWins++;
+    else if (winner === 'draw') draws++;
+    else timeouts++;
+  }
+  return {
+    games,
+    aWins, bWins, draws, timeouts,
+    aWinRate: aWins / games,
+    bWinRate: bWins / games,
+    drawRate: draws / games,
+    avgRounds: totalRounds / games,
+  };
+}
