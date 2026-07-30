@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Flank",
+    "slug": "flank",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "splash": {
+      "backgroundColor": "#000000"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": false,
+      "backgroundColor": "#000000"
+    },
+    "android": {
+      "backgroundColor": "#000000"
+    },
+    "web": {
+      "bundler": "metro",
+      "backgroundColor": "#000000"
+    }
+  }
+}
