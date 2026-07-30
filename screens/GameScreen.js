@@ -3,8 +3,8 @@ import { View, Text, ScrollView, Pressable, StyleSheet, Animated } from 'react-n
 import PlayingCard from '../components/PlayingCard';
 import RoundTable from '../components/RoundTable';
 import {
-  makeDeck, shuffle, cardEq, isLegalPlay, resolveRound,
-  AI_ARCHETYPES, DEFAULT_RULES, OUTCOME_MESSAGES, rankLabel,
+  makeDeck, shuffle, cardEq, isLegalPlay, resolveRound, resolveScoreRound, refillHand,
+  AI_ARCHETYPES, DEFAULT_RULES, OUTCOME_MESSAGES, SCORE_OUTCOME_MESSAGES, rankLabel,
 } from '../engine/flankEngine';
 import { loadStats, saveStats, recordPlayStyle } from '../engine/storage';
 
@@ -19,6 +19,21 @@ function newGameState(mode, rules) {
       discardPile: [],
       selected: [],
       round: 0,
+      lastResult: null,
+      gameOver: null,
+    };
+  }
+  if (mode === 'score') {
+    return {
+      mode,
+      playerHand: deck.slice(0, rules.handSize),
+      botHand: deck.slice(rules.handSize, rules.handSize * 2),
+      drawDeck: deck.slice(rules.handSize * 2),
+      discardPile: [],
+      selected: [],
+      round: 0,
+      pPoints: 0,
+      bPoints: 0,
       lastResult: null,
       gameOver: null,
     };
@@ -42,7 +57,7 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
   const [showHint, setShowHint] = useState(null);
   const shakeAnim = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => { setState(newGameState(mode, rules)); }, [rules.handSize, rules.minWidth, rules.rangeCap]);
+  useEffect(() => { setState(newGameState(mode, rules)); }, [rules.handSize, rules.minWidth, rules.rangeCap, rules.pointsToWin]);
 
   function changeMode(nextMode) {
     if (nextMode === mode) return;
@@ -91,6 +106,7 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
       discardPile: [...state.discardPile],
     };
     const isDeckMode = state.mode === 'deck';
+    const isScoreMode = state.mode === 'score';
 
     const pClutch = gs.playerHand.length === 1;
     let pPlay;
@@ -116,24 +132,35 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
       bPlay = gs.drawDeck.length >= 2 ? [gs.drawDeck.pop(), gs.drawDeck.pop()] : gs.drawDeck.splice(0, gs.drawDeck.length);
       botScratch = []; // the deck never keeps or draws back a hand
     } else {
-      bClutch = gs.botHand.length === 1;
+      bClutch = !isScoreMode && gs.botHand.length === 1;
       const aiFn = AI_ARCHETYPES[aiKey] ? AI_ARCHETYPES[aiKey].fn : AI_ARCHETYPES.pair_hunter.fn;
       bPlay = bClutch ? [gs.botHand[0]] : aiFn(gs.botHand, rules);
       bPlay.forEach(c => { const i = gs.botHand.findIndex(x => cardEq(x, c)); gs.botHand.splice(i, 1); });
       botScratch = gs.botHand;
     }
 
-    const result = resolveRound({
-      pSpread: pPlay, bSpread: bPlay, pClutch, bClutch,
-      playerHand: gs.playerHand, botHand: botScratch,
-      drawOne: () => drawOneFrom(gs),
-      rules,
-    });
+    const result = isScoreMode
+      ? resolveScoreRound({ pSpread: pPlay, bSpread: bPlay })
+      : resolveRound({
+          pSpread: pPlay, bSpread: bPlay, pClutch, bClutch,
+          playerHand: gs.playerHand, botHand: botScratch,
+          drawOne: () => drawOneFrom(gs),
+          rules,
+        });
     if (isDeckMode) gs.botHand = [];
     gs.discardPile.push(...result.pSpread, ...result.bSpread);
 
     let gameOver = null;
-    if (isDeckMode) {
+    let pPoints = state.pPoints, bPoints = state.bPoints;
+    if (isScoreMode) {
+      refillHand(gs.playerHand, rules.handSize, () => drawOneFrom(gs));
+      refillHand(gs.botHand, rules.handSize, () => drawOneFrom(gs));
+      pPoints = state.pPoints + result.pPoints;
+      bPoints = state.bPoints + result.bPoints;
+      if (pPoints >= rules.pointsToWin && bPoints >= rules.pointsToWin) gameOver = 'draw';
+      else if (pPoints >= rules.pointsToWin) gameOver = 'win';
+      else if (bPoints >= rules.pointsToWin) gameOver = 'loss';
+    } else if (isDeckMode) {
       if (gs.playerHand.length === 0) gameOver = 'loss';
       else if (gs.drawDeck.length === 0) gameOver = 'win';
     } else {
@@ -171,6 +198,8 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
       ...gs,
       selected: [],
       round: state.round + 1,
+      pPoints,
+      bPoints,
       lastResult: result,
       gameOver,
     });
@@ -180,13 +209,18 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
   const canPlay = state.playerHand.length === 1 ? true : state.selected.length === 2;
   const aiInfo = AI_ARCHETYPES[aiKey] || AI_ARCHETYPES.pair_hunter;
   const isDeckMode = state.mode === 'deck';
+  const isScoreMode = state.mode === 'score';
   const opponentLabel = isDeckMode ? 'Deck' : 'Bot';
 
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>FLANK</Text>
-        <Text style={styles.subtitle}>{isDeckMode ? 'Play the Deck — survive to the last card' : `vs ${aiInfo.label}`}</Text>
+        <Text style={styles.subtitle}>
+          {isDeckMode ? 'Play the Deck — survive to the last card'
+            : isScoreMode ? `Score Attack — first to ${rules.pointsToWin} vs ${aiInfo.label}`
+            : `vs ${aiInfo.label}`}
+        </Text>
 
         <View style={styles.modeRow}>
           <Pressable style={[styles.modeBtn, mode === 'bot' && styles.modeBtnActive]} onPress={() => changeMode('bot')}>
@@ -195,13 +229,26 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
           <Pressable style={[styles.modeBtn, mode === 'deck' && styles.modeBtnActive]} onPress={() => changeMode('deck')}>
             <Text style={[styles.modeBtnText, mode === 'deck' && styles.modeBtnTextActive]}>Play the Deck</Text>
           </Pressable>
+          <Pressable style={[styles.modeBtn, mode === 'score' && styles.modeBtnActive]} onPress={() => changeMode('score')}>
+            <Text style={[styles.modeBtnText, mode === 'score' && styles.modeBtnTextActive]}>Score Attack</Text>
+          </Pressable>
         </View>
 
         <View style={styles.statusBar}>
           <StatusItem label="Round" value={state.round} />
-          <StatusItem label="You" pips={state.playerHand.length} />
-          {!isDeckMode && <StatusItem label="Bot" pips={state.botHand.length} />}
-          <StatusItem label="Deck" value={state.drawDeck.length} />
+          {isScoreMode ? (
+            <>
+              <StatusItem label="You" value={state.pPoints} />
+              <StatusItem label="Bot" value={state.bPoints} />
+              <StatusItem label="Target" value={rules.pointsToWin} />
+            </>
+          ) : (
+            <>
+              <StatusItem label="You" pips={state.playerHand.length} />
+              {!isDeckMode && <StatusItem label="Bot" pips={state.botHand.length} />}
+              <StatusItem label="Deck" value={state.drawDeck.length} />
+            </>
+          )}
         </View>
 
         {state.lastResult ? (
@@ -216,12 +263,24 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
             />
             <View style={[styles.resultBanner, resultStyle(state.lastResult)]}>
               <Text style={styles.resultText}>
-                {outcomeMessage(state.lastResult.type, isDeckMode)}
+                {isScoreMode
+                  ? (SCORE_OUTCOME_MESSAGES[state.lastResult.type] || 'Round resolved.')
+                  : outcomeMessage(state.lastResult.type, isDeckMode)}
               </Text>
               <Text style={[styles.resultSub, (state.lastResult.suitBonusP || state.lastResult.suitBonusB) && styles.resultSubBonus]}>
-                {drawSummary('You', state.lastResult.pDraw, state.lastResult.pActualDraw, state.lastResult.suitBonusP)}
-                {'   ·   '}
-                {drawSummary(opponentLabel, state.lastResult.bDraw, state.lastResult.bActualDraw, state.lastResult.suitBonusB)}
+                {isScoreMode ? (
+                  <>
+                    {pointSummary('You', state.lastResult.pPoints, state.lastResult.suitBonusP)}
+                    {'   ·   '}
+                    {pointSummary('Bot', state.lastResult.bPoints, state.lastResult.suitBonusB)}
+                  </>
+                ) : (
+                  <>
+                    {drawSummary('You', state.lastResult.pDraw, state.lastResult.pActualDraw, state.lastResult.suitBonusP)}
+                    {'   ·   '}
+                    {drawSummary(opponentLabel, state.lastResult.bDraw, state.lastResult.bActualDraw, state.lastResult.suitBonusB)}
+                  </>
+                )}
               </Text>
             </View>
           </>
@@ -230,6 +289,8 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
             <Text style={styles.resultText}>
               {isDeckMode
                 ? `Pick 2 cards — a range of ${rules.minWidth}-${rules.rangeCap}, or a matching pair to pierce. The deck flips its own top two each round.`
+                : isScoreMode
+                ? `Pick 2 cards — a range of ${rules.minWidth}-${rules.rangeCap}, or a matching pair to pierce. Catches score points; hands refill to ${rules.handSize} every round.`
                 : `Pick 2 cards — a range of ${rules.minWidth}-${rules.rangeCap}, or a matching pair to pierce.`}
             </Text>
           </View>
@@ -285,6 +346,10 @@ export default function GameScreen({ aiKey, rules = DEFAULT_RULES }) {
           <Text style={styles.overlaySub}>
             {isDeckMode
               ? (state.gameOver === 'win' ? 'You made it through the whole deck.' : 'You ran out of cards before the deck did.')
+              : isScoreMode
+              ? (state.gameOver === 'win' ? `You reached ${rules.pointsToWin} points first (${state.pPoints}-${state.bPoints}).`
+                 : state.gameOver === 'draw' ? `Both sides crossed ${rules.pointsToWin} in the same round (${state.pPoints}-${state.bPoints}).`
+                 : `The bot reached ${rules.pointsToWin} points first (${state.bPoints}-${state.pPoints}).`)
               : (state.gameOver === 'win' ? 'You cleaned out the bot.' :
                  state.gameOver === 'draw' ? 'Both hands hit zero at once.' :
                  'You ran out of cards.')}
@@ -316,6 +381,12 @@ function HandPips({ count }) {
       ))}
     </View>
   );
+}
+
+function pointSummary(who, points, hadSuitBonus) {
+  let text = `${who} scored ${points}`;
+  if (hadSuitBonus) text += ' (+1 suit bonus)';
+  return text;
 }
 
 function drawSummary(who, baseDraw, actualDraw, hadSuitBonus) {

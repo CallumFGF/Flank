@@ -11,13 +11,13 @@ import { loadSettings, saveSettings } from './engine/storage';
 export default function App() {
   const [screen, setScreen] = useState('game');
   const [aiKey, setAiKey] = useState('pair_hunter');
-  const [rules, setRules] = useState({ handSize: 6, minWidth: 2, rangeCap: 10 });
+  const [rules, setRules] = useState({ handSize: 6, minWidth: 2, rangeCap: 10, pointsToWin: 10 });
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     loadSettings().then(s => {
       setAiKey(s.aiArchetype);
-      setRules({ handSize: s.handSize, minWidth: s.minWidth, rangeCap: s.rangeCap });
+      setRules({ handSize: s.handSize, minWidth: s.minWidth, rangeCap: s.rangeCap, pointsToWin: s.pointsToWin });
       setReady(true);
     });
   }, []);

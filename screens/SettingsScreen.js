@@ -5,6 +5,7 @@ import { AI_ARCHETYPES } from '../engine/flankEngine';
 const HAND_SIZE_MIN = 3, HAND_SIZE_MAX = 10;
 const MIN_WIDTH_MIN = 1, MIN_WIDTH_MAX = 6;
 const RANGE_CAP_MIN = 4, RANGE_CAP_MAX = 12;
+const POINTS_TO_WIN_MIN = 3, POINTS_TO_WIN_MAX = 25;
 
 export default function SettingsScreen({ aiKey, onChange, rules, onRulesChange }) {
   function updateRule(key, value) {
@@ -62,6 +63,11 @@ export default function SettingsScreen({ aiKey, onChange, rules, onRulesChange }
           label="Max range width" desc="Widest legal gap between two range cards."
           value={rules.rangeCap} min={RANGE_CAP_MIN} max={RANGE_CAP_MAX}
           onChange={(v) => updateRule('rangeCap', v)}
+        />
+        <RuleStepper
+          label="Points to win" desc="Score Attack mode only — first side to reach this wins."
+          value={rules.pointsToWin} min={POINTS_TO_WIN_MIN} max={POINTS_TO_WIN_MAX}
+          onChange={(v) => updateRule('pointsToWin', v)}
         />
       </View>
     </ScrollView>

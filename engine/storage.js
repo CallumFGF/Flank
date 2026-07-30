@@ -46,6 +46,7 @@ const DEFAULT_SETTINGS = {
   handSize: 6,
   minWidth: 2,
   rangeCap: 10,
+  pointsToWin: 10,
 };
 
 export async function loadSettings() {

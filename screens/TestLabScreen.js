@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
-import { AI_ARCHETYPES, simulateMatchup, DEFAULT_RULES } from '../engine/flankEngine';
+import { AI_ARCHETYPES, simulateMatchup, simulateScoreMatchup, DEFAULT_RULES } from '../engine/flankEngine';
 
 const ARCHETYPE_KEYS = Object.keys(AI_ARCHETYPES);
 const GAMES_PER_MATCHUP = 40;
+const RULESETS = {
+  classic: { label: 'Classic', run: simulateMatchup },
+  score: { label: 'Score Attack', run: simulateScoreMatchup },
+};
 
 // Interpolates between two colors for a 0..1 value.
 function lerpColor(c1, c2, t) {
@@ -36,18 +40,26 @@ function lengthColor(rounds, min, max) {
 }
 
 export default function TestLabScreen({ rules = DEFAULT_RULES }) {
+  const [ruleset, setRuleset] = useState('classic');
   const [results, setResults] = useState(null); // { [aKey]: { [bKey]: matchupResult } }
   const [running, setRunning] = useState(false);
 
+  function changeRuleset(next) {
+    if (next === ruleset) return;
+    setRuleset(next);
+    setResults(null);
+  }
+
   function runMatrix() {
     setRunning(true);
+    const simulate = RULESETS[ruleset].run;
     // Defer to let the "Running..." state paint before the synchronous crunch below.
     setTimeout(() => {
       const matrix = {};
       for (const a of ARCHETYPE_KEYS) {
         matrix[a] = {};
         for (const b of ARCHETYPE_KEYS) {
-          matrix[a][b] = simulateMatchup(a, b, GAMES_PER_MATCHUP, rules);
+          matrix[a][b] = simulate(a, b, GAMES_PER_MATCHUP, rules);
         }
       }
       setResults(matrix);
@@ -69,8 +81,21 @@ export default function TestLabScreen({ rules = DEFAULT_RULES }) {
       <Text style={styles.title}>TEST LAB</Text>
       <Text style={styles.subtitle}>
         Simulate every archetype against every other (including mirror matches) under the current
-        rules — hand size {rules.handSize}, range {rules.minWidth}-{rules.rangeCap}. {GAMES_PER_MATCHUP} games per matchup.
+        rules — hand size {rules.handSize}, range {rules.minWidth}-{rules.rangeCap}
+        {ruleset === 'score' ? `, first to ${rules.pointsToWin} points` : ''}. {GAMES_PER_MATCHUP} games per matchup.
       </Text>
+
+      <View style={styles.rulesetRow}>
+        {Object.entries(RULESETS).map(([key, info]) => (
+          <Pressable
+            key={key}
+            style={[styles.rulesetBtn, ruleset === key && styles.rulesetBtnActive]}
+            onPress={() => changeRuleset(key)}
+          >
+            <Text style={[styles.rulesetBtnText, ruleset === key && styles.rulesetBtnTextActive]}>{info.label}</Text>
+          </Pressable>
+        ))}
+      </View>
 
       <Pressable style={styles.runBtn} onPress={runMatrix} disabled={running}>
         <Text style={styles.runBtnText}>{running ? 'Running…' : results ? 'Re-run Matrix' : 'Run Matrix'}</Text>
@@ -135,6 +160,14 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 40 },
   title: { color: '#fff', fontSize: 26, fontWeight: '800', letterSpacing: 3, textAlign: 'center', marginBottom: 6 },
   subtitle: { color: '#888', fontSize: 12, textAlign: 'center', marginBottom: 16, paddingHorizontal: 4, lineHeight: 17 },
+  rulesetRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  rulesetBtn: {
+    flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center',
+    backgroundColor: '#0d0d0d', borderWidth: 1, borderColor: '#1a1a1a',
+  },
+  rulesetBtnActive: { backgroundColor: '#fff', borderColor: '#fff' },
+  rulesetBtnText: { color: '#888', fontSize: 12, fontWeight: '700' },
+  rulesetBtnTextActive: { color: '#000' },
   runBtn: { backgroundColor: '#fff', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginBottom: 20 },
   runBtnText: { color: '#000', fontSize: 14, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
   sectionLabel: { color: '#fff', fontSize: 13, fontWeight: '800', letterSpacing: 0.5, marginTop: 8, marginBottom: 2 },
