@@ -1,0 +1,48 @@
+import React, { useState, useEffect } from 'react';
+import { View, StyleSheet, SafeAreaView, StatusBar } from 'react-native';
+import BottomNav from './components/BottomNav';
+import GameScreen from './screens/GameScreen';
+import AccountScreen from './screens/AccountScreen';
+import SettingsScreen from './screens/SettingsScreen';
+import HowToPlayScreen from './screens/HowToPlayScreen';
+import { loadSettings, saveSettings } from './engine/storage';
+
+export default function App() {
+  const [screen, setScreen] = useState('game');
+  const [aiKey, setAiKey] = useState('pair_hunter');
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    loadSettings().then(s => {
+      setAiKey(s.aiArchetype);
+      setReady(true);
+    });
+  }, []);
+
+  function handleAiChange(key) {
+    setAiKey(key);
+    saveSettings({ aiArchetype: key });
+  }
+
+  if (!ready) {
+    return <View style={styles.root} />;
+  }
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <View style={styles.screenArea}>
+        {screen === 'game' && <GameScreen aiKey={aiKey} />}
+        {screen === 'account' && <AccountScreen focusKey={screen} />}
+        {screen === 'settings' && <SettingsScreen aiKey={aiKey} onChange={handleAiChange} />}
+        {screen === 'howto' && <HowToPlayScreen />}
+      </View>
+      <BottomNav active={screen} onChange={setScreen} />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#000' },
+  screenArea: { flex: 1 },
+});
